@@ -96,7 +96,8 @@ const TaskIdempotenceKeyCheckSQL = `
 WITH runs as (
     SELECT run_id
     FROM task
-    WHERE idempotence_key = $1
+    WHERE md5(idempotence_key) = md5($1)
+      and idempotence_key = $1
       and (exit_code = 0 or exit_code is null)
       and queued_at >= CURRENT_TIMESTAMP - INTERVAL '7 days')
 SELECT run_id
