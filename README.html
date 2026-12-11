@@ -1130,12 +1130,13 @@ export AWS_SECRET_ACCESS_KEY=$(aws --profile default configure get aws_secret_ac
 </ol>
 <p><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html</a></p>
 <h3 id="starting-the-service-locally">Starting the service locally<a class="headerlink" href="#starting-the-service-locally" title="Permanent link"></a></h3>
-<p>You can run the service locally (which will still leverage AWS resources) using the <a href="https://docs.docker.com/compose/">docker-compose</a> tool. From inside the repo run:</p>
-<div class="codehilite"><pre>docker-compose up -d
+<p>You can run the service locally (which will still leverage AWS resources) using the <a href="https://docs.docker.com/compose/">docker-compose</a> tool. Every API request except <code>GET /api/v6/health</code> needs an API key, so pick one and export it before starting (docker-compose passes it to the service as <code>HTTP_SERVER_API_KEYS</code>):</p>
+<div class="codehilite"><pre>export HTTP_SERVER_API_KEYS=&quot;$(openssl rand -hex 32)&quot;
+docker-compose up -d
 </pre></div>
 
 <p>You&rsquo;ll notice it builds the code in the repo and starts the flotilla service as well as the default postgres backend.</p>
-<p>Verify the service is running by making a <code>GET</code> request with cURL (or navigating to in a web browser) the url <code>http://localhost:5000/api/v6/task</code>. A 200OK response means things are good!</p>
+<p>Verify the service is running by making a <code>GET</code> request with cURL to <code>http://localhost:5000/api/v6/task</code>, sending the key in the <code>X-Api-Key</code> header (<code>curl -H &quot;X-Api-Key: $HTTP_SERVER_API_KEYS&quot; localhost:5000/api/v6/task</code>). A 200OK response means things are good! Requests without a valid key get 401.</p>
 <blockquote>
 <p>Note: The default configuration under <code>conf</code> and in the <code>docker-compose.yml</code> assume port 3000. You&rsquo;ll have to change it in both places if you don&rsquo;t want to use port 3000 locally.</p>
 </blockquote>
@@ -1184,13 +1185,13 @@ export AWS_SECRET_ACCESS_KEY=$(aws --profile default configure get aws_secret_ac
 <p>Note: While you can use non-public images and images in your own registries with flotilla, credentials for accessing those images must exist on the ECS hosts. This is outside the scope of this doc. See the AWS <a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/private-auth.html">documentation</a>.</p>
 </blockquote>
 <p>Let&rsquo;s define it:</p>
-<div class="codehilite"><pre>curl -XPOST localhost:5000/api/v6/task --data @examples/hello-world.json
+<div class="codehilite"><pre>curl -H &quot;X-Api-Key: $HTTP_SERVER_API_KEYS&quot; -XPOST localhost:5000/api/v6/task --data @examples/hello-world.json
 </pre></div>
 
 <p>You&rsquo;ll notice that if you visit the initial url again <code>http://localhost:5000/api/v6/task</code> the newly defined definition will be in the list.</p>
 <h4 id="running-your-first-task">Running your first task<a class="headerlink" href="#running-your-first-task" title="Permanent link"></a></h4>
 <p>This is the fun part. You&rsquo;ll make a <code>PUT</code> request to the execution endpoint for the task you just defined and specify any environment variables.</p>
-<div class="codehilite"><pre>curl -XPUT localhost:5000/api/v6/task/alias/hello-flotilla/execute -d &#39;{
+<div class="codehilite"><pre>curl -H &quot;X-Api-Key: $HTTP_SERVER_API_KEYS&quot; -XPUT localhost:5000/api/v6/task/alias/hello-flotilla/execute -d &#39;{
   &quot;cluster&quot;:&quot;default&quot;,
   &quot;env&quot;:[
     {&quot;name&quot;:&quot;USERNAME&quot;,&quot;value&quot;:&quot;yourusername&quot;}
@@ -1203,7 +1204,7 @@ export AWS_SECRET_ACCESS_KEY=$(aws --profile default configure get aws_secret_ac
 <p>Note: <code>run_tags</code> is defined as a way for all runs to have a ownership injected for visibility and is <em>required</em>.</p>
 </blockquote>
 <p>You&rsquo;ll get a response that contains a <code>run_id</code> field. You can check the status of your task at <code>http://localhost:5000/api/v6/history/&lt;run_id&gt;</code></p>
-<div class="codehilite"><pre>curl -XGET localhost:5000/api/v6/history/&lt;run_id&gt;
+<div class="codehilite"><pre>curl -H &quot;X-Api-Key: $HTTP_SERVER_API_KEYS&quot; -XGET localhost:5000/api/v6/history/&lt;run_id&gt;
 
 {
   &quot;instance&quot;: {
@@ -1238,7 +1239,7 @@ export AWS_SECRET_ACCESS_KEY=$(aws --profile default configure get aws_secret_ac
 </pre></div>
 
 <p>and you can get the logs for your task at <code>http://localhost:5000/api/v6/&lt;run_id&gt;/logs</code>. You will not see any logs until your task is at least in the <code>RUNNING</code> state.</p>
-<div class="codehilite"><pre>curl -XGET localhost:5000/api/v6/&lt;run_id&gt;/logs
+<div class="codehilite"><pre>curl -H &quot;X-Api-Key: $HTTP_SERVER_API_KEYS&quot; -XGET localhost:5000/api/v6/&lt;run_id&gt;/logs
 
 {
   &quot;last_seen&quot;:&quot;&lt;last_seen_token_used_for_paging&gt;&quot;,
