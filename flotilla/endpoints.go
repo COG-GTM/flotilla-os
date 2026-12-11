@@ -1130,7 +1130,7 @@ func (ep *endpoints) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Cache-Control", "max-age=5") // Cache for 5 seconds
+	w.Header().Set("Cache-Control", "private, max-age=5") // Cache for 5 seconds, never in shared caches
 
 	exitCode := "unknown"
 	if status.ExitCode != nil {
