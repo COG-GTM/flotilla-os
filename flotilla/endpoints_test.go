@@ -892,6 +892,7 @@ func TestEndpoints_CreateCluster(t *testing.T) {
 
 func TestEndpoints_CreateRunRejectsDisallowedServiceAccount(t *testing.T) {
 	t.Setenv("ALLOWED_SERVICE_ACCOUNTS", "team-sa")
+	t.Setenv("EMR_DEFAULT_SERVICE_ACCOUNT", "emr-spark-sa")
 	router := setUp(t)
 
 	cases := []struct {
@@ -902,6 +903,7 @@ func TestEndpoints_CreateRunRejectsDisallowedServiceAccount(t *testing.T) {
 		{"/api/v2/task/A/execute", "cluster-admin", 400},
 		{"/api/v4/task/A/execute", "cluster-admin", 400},
 		{"/api/v6/task/alias/aliasA/execute", "cluster-admin", 400},
+		{"/api/v4/task/A/execute", "emr-spark-sa", 400},
 		{"/api/v2/task/A/execute", "team-sa", 200},
 		{"/api/v4/task/A/execute", "team-sa", 200},
 		{"/api/v6/task/alias/aliasA/execute", "team-sa", 200},

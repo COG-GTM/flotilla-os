@@ -98,14 +98,13 @@ func StringList(c Config, key string) []string {
 	return out
 }
 
-// AllowedServiceAccounts returns the service accounts a run may use: the
-// configured EKS and EMR default service accounts plus `allowed_service_accounts`.
-func AllowedServiceAccounts(c Config) []string {
+// AllowedServiceAccounts returns the service accounts a run on one engine may
+// use: that engine's default service account (configured under defaultKey)
+// plus `allowed_service_accounts`.
+func AllowedServiceAccounts(c Config, defaultKey string) []string {
 	allowed := StringList(c, "allowed_service_accounts")
-	for _, key := range []string{"eks_default_service_account", "emr_default_service_account"} {
-		if sa := c.GetString(key); sa != "" {
-			allowed = append(allowed, sa)
-		}
+	if sa := c.GetString(defaultKey); sa != "" {
+		allowed = append(allowed, sa)
 	}
 	return allowed
 }

@@ -69,7 +69,7 @@ func (ee *EKSExecutionEngine) Initialize(conf config.Config) error {
 	ee.jobNamespace = conf.GetString("eks_job_namespace")
 	ee.jobTtl = conf.GetInt("eks_job_ttl")
 	ee.jobSA = conf.GetString("eks_default_service_account")
-	ee.allowedSAs = config.AllowedServiceAccounts(conf)
+	ee.allowedSAs = config.AllowedServiceAccounts(conf, "eks_default_service_account")
 	ee.jobARAEnabled = true
 	clusterManager, err := NewDynamicClusterManager(
 		conf.GetString("aws_default_region"),

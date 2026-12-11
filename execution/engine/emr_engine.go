@@ -92,7 +92,7 @@ func (emr *EMRExecutionEngine) Initialize(conf config.Config) error {
 	emr.s3ManifestBucket = conf.GetString("emr_manifest_bucket")
 	emr.s3ManifestBasePath = conf.GetString("emr_manifest_base_path")
 	emr.emrJobSA = conf.GetString("emr_default_service_account")
-	emr.allowedSAs = config.AllowedServiceAccounts(conf)
+	emr.allowedSAs = config.AllowedServiceAccounts(conf, "emr_default_service_account")
 	emr.schedulerName = conf.GetString("eks_scheduler_name")
 	emr.driverInstanceType = conf.GetString("emr_driver_instance_type")
 	emr.lakekeeperSecretName = conf.GetString("emr_lakekeeper_secret_name")

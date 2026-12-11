@@ -54,24 +54,25 @@ type ExecutionService interface {
 }
 
 type executionService struct {
-	stateManager           state.Manager
-	eksClusterClient       cluster.Client
-	eksExecutionEngine     engine.Engine
-	emrExecutionEngine     engine.Engine
-	reservedEnv            map[string]func(run state.Run) string
-	eksClusterOverride     string
-	eksClusterDefault      string
-	eksTierDefault         string
-	eksGPUClusterOverride  string
-	eksGPUClusterDefault   string
-	checkImageValidity     bool
-	baseUri                string
-	spotReAttemptOverride  float32
-	eksSpotOverride        bool
-	spotThresholdMinutes   float64
-	terminateJobChannel    chan state.TerminateJob
-	validEksClusters       []string
-	allowedServiceAccounts []string
+	stateManager              state.Manager
+	eksClusterClient          cluster.Client
+	eksExecutionEngine        engine.Engine
+	emrExecutionEngine        engine.Engine
+	reservedEnv               map[string]func(run state.Run) string
+	eksClusterOverride        string
+	eksClusterDefault         string
+	eksTierDefault            string
+	eksGPUClusterOverride     string
+	eksGPUClusterDefault      string
+	checkImageValidity        bool
+	baseUri                   string
+	spotReAttemptOverride     float32
+	eksSpotOverride           bool
+	spotThresholdMinutes      float64
+	terminateJobChannel       chan state.TerminateJob
+	validEksClusters          []string
+	allowedEKSServiceAccounts []string
+	allowedEMRServiceAccounts []string
 	//validEksClusterTiers  string
 }
 
@@ -108,7 +109,8 @@ func NewExecutionService(conf config.Config, eksExecutionEngine engine.Engine, s
 	es.eksClusterDefault = conf.GetString("eks_cluster_default")
 	es.eksGPUClusterDefault = conf.GetString("eks_gpu_cluster_default")
 	es.eksTierDefault = conf.GetString("eks_tier_default")
-	es.allowedServiceAccounts = config.AllowedServiceAccounts(conf)
+	es.allowedEKSServiceAccounts = config.AllowedServiceAccounts(conf, "eks_default_service_account")
+	es.allowedEMRServiceAccounts = config.AllowedServiceAccounts(conf, "emr_default_service_account")
 	//es.validEksClusterTiers = conf.GetString("eks_cluster_tiers")
 
 	if !slices.Contains(es.validEksClusters, es.eksClusterDefault) || !slices.Contains(es.validEksClusters, es.eksGPUClusterDefault) {
@@ -309,15 +311,19 @@ func (es *executionService) constructBaseRunFromExecutable(ctx context.Context, 
 		err error
 	)
 
+	fields.Engine = req.GetExecutionRequestCommon().Engine
+
 	if fields.ServiceAccount != nil && *fields.ServiceAccount == "" {
 		fields.ServiceAccount = nil
 	}
-	if fields.ServiceAccount != nil && !slices.Contains(es.allowedServiceAccounts, *fields.ServiceAccount) {
+	allowedServiceAccounts := es.allowedEKSServiceAccounts
+	if *fields.Engine == state.EKSSparkEngine {
+		allowedServiceAccounts = es.allowedEMRServiceAccounts
+	}
+	if fields.ServiceAccount != nil && !slices.Contains(allowedServiceAccounts, *fields.ServiceAccount) {
 		return run, exceptions.MalformedInput{
 			ErrorString: fmt.Sprintf("[service_account] [%s] is not allowed", *fields.ServiceAccount)}
 	}
-
-	fields.Engine = req.GetExecutionRequestCommon().Engine
 	fields.Tier = es.resolveRequestTier(req.GetExecutionRequestCommon().Tier)
 	// Compute the executable command based on the execution request. If the
 	// execution request did not specify an overriding command, use the computed
