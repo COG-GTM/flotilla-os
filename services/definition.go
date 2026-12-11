@@ -3,9 +3,12 @@ package services
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/stitchfix/flotilla-os/config"
 	"github.com/stitchfix/flotilla-os/exceptions"
 	"github.com/stitchfix/flotilla-os/state"
-	"strings"
 )
 
 //
@@ -29,14 +32,18 @@ type DefinitionService interface {
 }
 
 type definitionService struct {
-	sm state.Manager
+	sm                           state.Manager
+	requiresDockerAllowedAliases []string
 }
 
 //
 // NewDefinitionService configures and returns a DefinitionService
 //
-func NewDefinitionService(stateManager state.Manager) (DefinitionService, error) {
-	ds := definitionService{sm: stateManager}
+func NewDefinitionService(conf config.Config, stateManager state.Manager) (DefinitionService, error) {
+	ds := definitionService{
+		sm:                           stateManager,
+		requiresDockerAllowedAliases: config.StringList(conf, "requires_docker_allowed_aliases"),
+	}
 	return &ds, nil
 }
 
@@ -49,6 +56,11 @@ func NewDefinitionService(stateManager state.Manager) (DefinitionService, error)
 func (ds *definitionService) Create(ctx context.Context, definition *state.Definition) (state.Definition, error) {
 	if valid, reasons := definition.IsValid(); !valid {
 		return state.Definition{}, exceptions.MalformedInput{strings.Join(reasons, "\n")}
+	}
+
+	if definition.RequiresDocker && !slices.Contains(ds.requiresDockerAllowedAliases, definition.Alias) {
+		return state.Definition{}, exceptions.MalformedInput{
+			ErrorString: fmt.Sprintf("[requires_docker] is not allowed for alias [%s]", definition.Alias)}
 	}
 
 	exists, err := ds.aliasExists(ctx, definition.Alias)

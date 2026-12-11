@@ -6,8 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	gklog "github.com/go-kit/kit/log"
 	"github.com/stitchfix/flotilla-os/clients/middleware"
 	"github.com/stitchfix/flotilla-os/config"
+	flotillaLog "github.com/stitchfix/flotilla-os/log"
 	"github.com/stitchfix/flotilla-os/services"
 	"github.com/stitchfix/flotilla-os/state"
 	"github.com/stitchfix/flotilla-os/testutils"
@@ -43,11 +45,12 @@ func setUp(t *testing.T) *muxtrace.Router {
 		Groups: []string{"g1", "g2", "g3"},
 		Tags:   []string{"t1", "t2", "t3"},
 	}
-	ds, _ := services.NewDefinitionService(&imp)
+	ds, _ := services.NewDefinitionService(c, &imp)
 	es, _ := services.NewExecutionService(c, &imp, &imp, &imp, &imp)
 	ls, _ := services.NewLogService(&imp, &imp)
 	mwc, _ := middleware.NewClient()
-	ep := endpoints{definitionService: ds, executionService: es, eksLogService: ls, middlewareClient: mwc}
+	ep := endpoints{definitionService: ds, executionService: es, eksLogService: ls, middlewareClient: mwc,
+		logger: flotillaLog.NewLogger(gklog.NewNopLogger(), nil)}
 	return NewRouter(ep)
 }
 
@@ -884,5 +887,34 @@ func TestEndpoints_CreateCluster(t *testing.T) {
 
 	if _, ok := ack["created"]; !ok {
 		t.Errorf("Expected [created] acknowledgement")
+	}
+}
+
+func TestEndpoints_CreateRunRejectsDisallowedServiceAccount(t *testing.T) {
+	t.Setenv("ALLOWED_SERVICE_ACCOUNTS", "team-sa")
+	t.Setenv("EMR_DEFAULT_SERVICE_ACCOUNT", "emr-spark-sa")
+	router := setUp(t)
+
+	cases := []struct {
+		path string
+		sa   string
+		want int
+	}{
+		{"/api/v2/task/A/execute", "cluster-admin", 400},
+		{"/api/v4/task/A/execute", "cluster-admin", 400},
+		{"/api/v6/task/alias/aliasA/execute", "cluster-admin", 400},
+		{"/api/v4/task/A/execute", "emr-spark-sa", 400},
+		{"/api/v2/task/A/execute", "team-sa", 200},
+		{"/api/v4/task/A/execute", "team-sa", 200},
+		{"/api/v6/task/alias/aliasA/execute", "team-sa", 200},
+	}
+	for _, tc := range cases {
+		body := `{"cluster":"cluster1", "run_tags":{"owner_id":"flotilla", "owner_email":"flotilla@github.com", "team_name":"thebest"}, "service_account":"` + tc.sa + `"}`
+		req := httptest.NewRequest("PUT", tc.path, bytes.NewBufferString(body))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("PUT %s with service_account %q: expected %d, got %d: %s", tc.path, tc.sa, tc.want, w.Code, w.Body.String())
+		}
 	}
 }

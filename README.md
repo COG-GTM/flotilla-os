@@ -34,15 +34,16 @@ https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html
 
 ### Starting the service locally
 
-You can run the service locally (which will still leverage AWS resources) using the [docker-compose](https://docs.docker.com/compose/) tool. From inside the repo run:
+You can run the service locally (which will still leverage AWS resources) using the [docker-compose](https://docs.docker.com/compose/) tool. Every API request except `GET /api/v6/health` needs an API key, so pick one and export it before starting (docker-compose passes it to the service as `HTTP_SERVER_API_KEYS`):
 
 ```
+export HTTP_SERVER_API_KEYS="$(openssl rand -hex 32)"
 docker-compose up -d
 ```
 
 You'll notice it builds the code in the repo and starts the flotilla service as well as the default postgres backend.
 
-Verify the service is running by making a `GET` request with cURL (or navigating to in a web browser) the url `http://localhost:5000/api/v6/task`. A 200OK response means things are good!
+Verify the service is running by making a `GET` request with cURL to `http://localhost:5000/api/v6/task`, sending the key in the `X-Api-Key` header (`curl -H "X-Api-Key: $HTTP_SERVER_API_KEYS" localhost:5000/api/v6/task`). A 200OK response means things are good! Requests without a valid key get 401.
 
 > Note: The default configuration under `conf` and in the `docker-compose.yml` assume port 3000. You'll have to change it in both places if you don't want to use port 3000 locally.
 
@@ -110,7 +111,7 @@ Let's define it:
 
 
 ```
-curl -XPOST localhost:5000/api/v6/task --data @examples/hello-world.json
+curl -H "X-Api-Key: $HTTP_SERVER_API_KEYS" -XPOST localhost:5000/api/v6/task --data @examples/hello-world.json
 ```
 
 You'll notice that if you visit the initial url again `http://localhost:5000/api/v6/task` the newly defined definition will be in the list.
@@ -120,7 +121,7 @@ You'll notice that if you visit the initial url again `http://localhost:5000/api
 This is the fun part. You'll make a `PUT` request to the execution endpoint for the task you just defined and specify any environment variables.
 
 ```
-curl -XPUT localhost:5000/api/v6/task/alias/hello-flotilla/execute -d '{
+curl -H "X-Api-Key: $HTTP_SERVER_API_KEYS" -XPUT localhost:5000/api/v6/task/alias/hello-flotilla/execute -d '{
   "cluster":"default",
   "env":[
     {"name":"USERNAME","value":"yourusername"}
@@ -133,7 +134,7 @@ curl -XPUT localhost:5000/api/v6/task/alias/hello-flotilla/execute -d '{
 You'll get a response that contains a `run_id` field. You can check the status of your task at `http://localhost:5000/api/v6/history/<run_id>`
 
 ```
-curl -XGET localhost:5000/api/v6/history/<run_id>
+curl -H "X-Api-Key: $HTTP_SERVER_API_KEYS" -XGET localhost:5000/api/v6/history/<run_id>
 
 {
   "instance": {
@@ -170,7 +171,7 @@ curl -XGET localhost:5000/api/v6/history/<run_id>
 and you can get the logs for your task at `http://localhost:5000/api/v6/<run_id>/logs`. You will not see any logs until your task is at least in the `RUNNING` state.
 
 ```
-curl -XGET localhost:5000/api/v6/<run_id>/logs
+curl -H "X-Api-Key: $HTTP_SERVER_API_KEYS" -XGET localhost:5000/api/v6/<run_id>/logs
 
 {
   "last_seen":"<last_seen_token_used_for_paging>",
@@ -220,11 +221,12 @@ The simplest way to deploy for very light usage is to avoid a reverse proxy and 
 2. Run this image wherever you deploy your services:
 
 	```
-	docker run -e DATABASE_URL=<your db url> -e FLOTILLA_MODE=prod -p 3000:3000 ...<other standard docker run args>
+	docker run -e DATABASE_URL=<your db url> -e FLOTILLA_MODE=prod -e HTTP_SERVER_API_KEYS=<comma separated API keys> -p 3000:3000 ...<other standard docker run args>
 	```
 
 	> Notes:
 	> -----
+	> * `HTTP_SERVER_API_KEYS` is required: without it every API request except `GET /api/v6/health` is rejected with 401. Inject it from your secrets manager.
 	> * Flotilla uses [viper](https://github.com/spf13/viper) for configuration so you can override any of the default configuration under `conf/` using run time environment variables passed to `docker run`
 	> * In most realistic deploys you'll likely want to configure a reverse proxy to sit in front of the flotilla container. See the docs [here](https://hub.docker.com/_/nginx/)
 
@@ -265,6 +267,9 @@ The variables in `conf/config.yml` are sensible defaults. Most should be left al
 | `eks_job_ttl` | default job ttl in seconds |
 | `eks_job_queue` | SQS job queue - the api places the jobs on this queue and the submit worker asynchronously submits it to Kubernetes/EKS |
 | `eks.service_account` | Kubernetes service account to use for jobs. |
+| `http_server_api_keys` | Required. Comma separated API keys. Every API request except `GET /api/v6/health` must send one in the `X-Api-Key` header or as `Authorization: Bearer <key>`, or it gets 401. With no keys set, every request is rejected. Set it through the `HTTP_SERVER_API_KEYS` environment variable, not in a committed file. |
+| `allowed_service_accounts` | Comma separated Kubernetes service accounts that a launch request may set in `service_account`, in addition to the engine's own default (`eks_default_service_account` for EKS runs, `emr_default_service_account` for EMR runs). Other values are rejected with 400. |
+| `requires_docker_allowed_aliases` | Comma separated definition aliases that may set `requires_docker` and get `/var/run/docker.sock` mounted. Other definitions are rejected with 400 and never get the socket. |
 
 ## Development
 

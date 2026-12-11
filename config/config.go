@@ -81,3 +81,30 @@ func (c *conf) GetStringSlice(key string) []string {
 func (c *conf) IsSet(key string) bool {
 	return c.v.IsSet(key)
 }
+
+// StringList returns the list configured under key. A YAML list is used as is;
+// a comma separated string (as set through an environment variable) is split on commas.
+func StringList(c Config, key string) []string {
+	values := c.GetStringSlice(key)
+	if s := c.GetString(key); s != "" {
+		values = strings.Split(s, ",")
+	}
+	var out []string
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// AllowedServiceAccounts returns the service accounts a run on one engine may
+// use: that engine's default service account (configured under defaultKey)
+// plus `allowed_service_accounts`.
+func AllowedServiceAccounts(c Config, defaultKey string) []string {
+	allowed := StringList(c, "allowed_service_accounts")
+	if sa := c.GetString(defaultKey); sa != "" {
+		allowed = append(allowed, sa)
+	}
+	return allowed
+}

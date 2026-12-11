@@ -45,6 +45,7 @@ func setUp(t *testing.T) (ExecutionService, *testutils.ImplementsAllTheThings) {
 }
 
 func TestExecutionService_CreateDefinitionRunByDefinitionID(t *testing.T) {
+	t.Setenv("ALLOWED_SERVICE_ACCOUNTS", "fooAccount")
 	ctx := context.Background()
 	// Tests valid create
 	es, imp := setUp(t)
