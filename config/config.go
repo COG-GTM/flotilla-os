@@ -83,11 +83,11 @@ func (c *conf) IsSet(key string) bool {
 }
 
 // StringList returns the list configured under key. A YAML list is used as is;
-// a single comma separated string (as set through an environment variable) is split.
+// a comma separated string (as set through an environment variable) is split on commas.
 func StringList(c Config, key string) []string {
 	values := c.GetStringSlice(key)
-	if len(values) == 1 {
-		values = strings.Split(values[0], ",")
+	if s := c.GetString(key); s != "" {
+		values = strings.Split(s, ",")
 	}
 	var out []string
 	for _, v := range values {
