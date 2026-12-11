@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"github.com/stitchfix/flotilla-os/config"
+	"github.com/stitchfix/flotilla-os/exceptions"
 	"github.com/stitchfix/flotilla-os/state"
 	"github.com/stitchfix/flotilla-os/testutils"
 	"testing"
@@ -24,7 +26,9 @@ func setUpDefinitionServiceTest(t *testing.T) (DefinitionService, *testutils.Imp
 			"B": "b/",
 		},
 	}
-	ds, _ := NewDefinitionService(&imp)
+	confDir := "../conf"
+	c, _ := config.NewConfig(&confDir)
+	ds, _ := NewDefinitionService(c, &imp)
 	return ds, &imp
 }
 
@@ -119,5 +123,30 @@ func TestDefinitionService_Delete(t *testing.T) {
 		if expected[i] != call {
 			t.Errorf("Expected call %v to be %s but was %s", i, expected[i], call)
 		}
+	}
+}
+
+func TestDefinitionService_CreateRejectsRequiresDockerUnlessAllowlisted(t *testing.T) {
+	t.Setenv("REQUIRES_DOCKER_ALLOWED_ALIASES", "trusted-builder")
+	ds, imp := setUpDefinitionServiceTest(t)
+	memory := int64(512)
+	def := state.Definition{
+		Alias:               "untrusted",
+		GroupName:           "group",
+		RequiresDocker:      true,
+		ExecutableResources: state.ExecutableResources{Image: "image:x", Memory: &memory},
+	}
+
+	_, err := ds.Create(context.Background(), &def)
+	if _, ok := err.(exceptions.MalformedInput); !ok {
+		t.Fatalf("expected MalformedInput for non-allowlisted requires_docker, got %v", err)
+	}
+	if len(imp.Calls) != 0 {
+		t.Errorf("expected no state manager calls, got %v", imp.Calls)
+	}
+
+	def.Alias = "trusted-builder"
+	if _, err := ds.Create(context.Background(), &def); err != nil {
+		t.Errorf("expected allowlisted alias to be created, got %v", err)
 	}
 }

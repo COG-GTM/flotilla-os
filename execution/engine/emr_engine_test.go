@@ -1,8 +1,11 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"testing"
+
+	"github.com/aws/aws-sdk-go/aws"
 
 	"github.com/stitchfix/flotilla-os/state"
 )
@@ -320,5 +323,20 @@ func TestLakekeeperSecretEnvVarsNotConfigured(t *testing.T) {
 	emr := &EMRExecutionEngine{}
 	if got := emr.lakekeeperSecretEnvVars(); got != nil {
 		t.Fatalf("env var count = %d, want none when no secret is configured", len(got))
+	}
+}
+
+func TestGenerateEMRStartJobRunInput_RejectsUnmappedOrDisallowedServiceAccount(t *testing.T) {
+	emr := &EMRExecutionEngine{
+		log:           nopLogger{},
+		allowedSAs:    []string{"default-sa", "unmapped-sa"},
+		emrJobRoleArn: map[string]string{"default-sa": "arn:aws:iam::123456789012:role/default"},
+	}
+	for _, sa := range []string{"unmapped-sa", "cluster-admin"} {
+		run := state.Run{RunID: "run", ClusterName: "c1", ServiceAccount: aws.String(sa)}
+		input, err := emr.generateEMRStartJobRunInput(context.Background(), nil, run, nil, nil)
+		if err == nil {
+			t.Errorf("service account %q: expected an error, got input with ExecutionRoleArn %q", sa, aws.StringValue(input.ExecutionRoleArn))
+		}
 	}
 }

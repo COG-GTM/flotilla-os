@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/session"
@@ -43,6 +44,7 @@ type EMRExecutionEngine struct {
 	emrJobQueue          string
 	emrJobNamespace      string
 	emrJobRoleArn        map[string]string
+	allowedSAs           []string
 	emrJobSA             string
 	emrVirtualClusters   map[string]string
 	emrContainersClient  *emrcontainers.EMRContainers
@@ -90,6 +92,7 @@ func (emr *EMRExecutionEngine) Initialize(conf config.Config) error {
 	emr.s3ManifestBucket = conf.GetString("emr_manifest_bucket")
 	emr.s3ManifestBasePath = conf.GetString("emr_manifest_base_path")
 	emr.emrJobSA = conf.GetString("emr_default_service_account")
+	emr.allowedSAs = config.AllowedServiceAccounts(conf)
 	emr.schedulerName = conf.GetString("eks_scheduler_name")
 	emr.driverInstanceType = conf.GetString("emr_driver_instance_type")
 	emr.lakekeeperSecretName = conf.GetString("emr_lakekeeper_secret_name")
@@ -174,6 +177,16 @@ func (emr *EMRExecutionEngine) Execute(ctx context.Context, executable state.Exe
 	}
 
 	startJobRunInput, err := emr.generateEMRStartJobRunInput(ctx, executable, run, manager, capabilities)
+	if err != nil {
+		exitReason := err.Error()
+		run.ExitReason = &exitReason
+		run.ExitCode = aws.Int64(-1)
+		run.StartedAt = run.QueuedAt
+		run.FinishedAt = run.QueuedAt
+		run.Status = state.StatusStopped
+		_ = emr.log.Log("level", "error", "message", "EMR job input error", "error", err.Error())
+		return run, false, err
+	}
 	emrJobManifest := aws.String(fmt.Sprintf("%s/%s/%s.json", emr.s3ManifestBasePath, run.RunID, "start-job-run-input"))
 	obj, err := json.MarshalIndent(startJobRunInput, "", "\t")
 	if err == nil {
@@ -298,7 +311,13 @@ func (emr *EMRExecutionEngine) resolveCluster(ctx context.Context, run state.Run
 }
 
 func (emr *EMRExecutionEngine) generateEMRStartJobRunInput(ctx context.Context, executable state.Executable, run state.Run, manager state.Manager, capabilities state.Capabilities) (emrcontainers.StartJobRunInput, error) {
+	if run.ServiceAccount == nil || !slices.Contains(emr.allowedSAs, *run.ServiceAccount) {
+		return emrcontainers.StartJobRunInput{}, fmt.Errorf("service account [%s] is not allowed", aws.StringValue(run.ServiceAccount))
+	}
 	roleArn := emr.emrJobRoleArn[*run.ServiceAccount]
+	if roleArn == "" {
+		return emrcontainers.StartJobRunInput{}, fmt.Errorf("no EMR execution role is mapped for service account [%s]", *run.ServiceAccount)
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}

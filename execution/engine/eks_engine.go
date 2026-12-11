@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/go-redis/redis"
 	"github.com/stitchfix/flotilla-os/utils"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ type EKSExecutionEngine struct {
 	jobNamespace    string
 	jobTtl          int
 	jobSA           string
+	allowedSAs      []string
 	jobARAEnabled   bool
 	schedulerName   string
 	serializer      *k8sJson.Serializer
@@ -67,6 +69,7 @@ func (ee *EKSExecutionEngine) Initialize(conf config.Config) error {
 	ee.jobNamespace = conf.GetString("eks_job_namespace")
 	ee.jobTtl = conf.GetInt("eks_job_ttl")
 	ee.jobSA = conf.GetString("eks_default_service_account")
+	ee.allowedSAs = config.AllowedServiceAccounts(conf)
 	ee.jobARAEnabled = true
 	clusterManager, err := NewDynamicClusterManager(
 		conf.GetString("aws_default_region"),
@@ -140,8 +143,13 @@ func (ee *EKSExecutionEngine) Execute(ctx context.Context, executable state.Exec
 		}
 	}
 
-	if run.ServiceAccount == nil {
+	if run.ServiceAccount == nil || *run.ServiceAccount == "" {
 		run.ServiceAccount = aws.String(ee.jobSA)
+	}
+	if *run.ServiceAccount != "" && !slices.Contains(ee.allowedSAs, *run.ServiceAccount) {
+		exitReason := fmt.Sprintf("Service account [%s] is not allowed", *run.ServiceAccount)
+		run.ExitReason = &exitReason
+		return run, false, errors.New(exitReason)
 	}
 
 	var capabilities state.Capabilities

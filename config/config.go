@@ -4,6 +4,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 	"strings"
+	"unicode"
 )
 
 //
@@ -80,4 +81,28 @@ func (c *conf) GetStringSlice(key string) []string {
 // IsSet is case-insensitive for a key.
 func (c *conf) IsSet(key string) bool {
 	return c.v.IsSet(key)
+}
+
+// StringList returns the list configured under key. It accepts a YAML list or a
+// comma or space separated string (as set through an environment variable).
+func StringList(c Config, key string) []string {
+	var out []string
+	for _, v := range c.GetStringSlice(key) {
+		out = append(out, strings.FieldsFunc(v, func(r rune) bool {
+			return r == ',' || unicode.IsSpace(r)
+		})...)
+	}
+	return out
+}
+
+// AllowedServiceAccounts returns the service accounts a run may use: the
+// configured EKS and EMR default service accounts plus `allowed_service_accounts`.
+func AllowedServiceAccounts(c Config) []string {
+	allowed := StringList(c, "allowed_service_accounts")
+	for _, key := range []string{"eks_default_service_account", "emr_default_service_account"} {
+		if sa := c.GetString(key); sa != "" {
+			allowed = append(allowed, sa)
+		}
+	}
+	return allowed
 }

@@ -25,6 +25,7 @@ type App struct {
 	address            string
 	mode               string
 	corsAllowedOrigins []string
+	apiKeys            []string
 	logger             flotillaLog.Logger
 	readTimeout        time.Duration
 	writeTimeout       time.Duration
@@ -82,7 +83,7 @@ func NewApp(conf config.Config,
 	if err != nil {
 		return app, errors.Wrap(err, "problem initializing worker service")
 	}
-	definitionService, err := services.NewDefinitionService(stateManager)
+	definitionService, err := services.NewDefinitionService(conf, stateManager)
 	if err != nil {
 		return app, errors.Wrap(err, "problem initializing definition service")
 	}
@@ -123,6 +124,10 @@ func (app *App) configure(conf config.Config) {
 
 	app.mode = conf.GetString("flotilla_mode")
 	app.corsAllowedOrigins = strings.Split(conf.GetString("http_server_cors_allowed_origins"), ",")
+	app.apiKeys = config.StringList(conf, "http_server_api_keys")
+	if len(app.apiKeys) == 0 && app.logger != nil {
+		_ = app.logger.Log("level", "warn", "message", "http_server_api_keys is not set; every API request except the health check will be rejected with 401")
+	}
 }
 
 func (app *App) configureRoutes(ep endpoints) {
@@ -130,8 +135,9 @@ func (app *App) configureRoutes(ep endpoints) {
 	c := cors.New(cors.Options{
 		AllowedOrigins: app.corsAllowedOrigins,
 		AllowedMethods: []string{"GET", "DELETE", "POST", "PUT"},
+		AllowedHeaders: []string{"Origin", "Accept", "Content-Type", "X-Requested-With", "Authorization", apiKeyHeader},
 	})
-	app.handler = c.Handler(router)
+	app.handler = c.Handler(requireAPIKey(app.apiKeys, router))
 }
 
 func (app *App) initializeEKSWorkers(

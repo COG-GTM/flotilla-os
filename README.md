@@ -265,6 +265,9 @@ The variables in `conf/config.yml` are sensible defaults. Most should be left al
 | `eks_job_ttl` | default job ttl in seconds |
 | `eks_job_queue` | SQS job queue - the api places the jobs on this queue and the submit worker asynchronously submits it to Kubernetes/EKS |
 | `eks.service_account` | Kubernetes service account to use for jobs. |
+| `http_server_api_keys` | Required. Comma separated API keys. Every API request except `GET /api/v6/health` must send one in the `X-Api-Key` header or as `Authorization: Bearer <key>`, or it gets 401. With no keys set, every request is rejected. Set it through the `HTTP_SERVER_API_KEYS` environment variable, not in a committed file. |
+| `allowed_service_accounts` | Comma separated Kubernetes service accounts that a launch request may set in `service_account`, in addition to `eks_default_service_account` and `emr_default_service_account`. Other values are rejected with 400. |
+| `requires_docker_allowed_aliases` | Comma separated definition aliases that may set `requires_docker` and get `/var/run/docker.sock` mounted. Other definitions are rejected with 400 and never get the socket. |
 
 ## Development
 

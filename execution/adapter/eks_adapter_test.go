@@ -8,6 +8,7 @@ import (
 
 	"github.com/stitchfix/flotilla-os/config"
 	"github.com/stitchfix/flotilla-os/state"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func TestRoundCPUMillicores(t *testing.T) {
@@ -710,5 +711,39 @@ func TestLakekeeperSecretEnvVarsNotConfigured(t *testing.T) {
 	adapter := &eksAdapter{}
 	if got := adapter.lakekeeperSecretEnvVars(); got != nil {
 		t.Fatalf("env var count = %d, want none when no secret is configured", len(got))
+	}
+}
+
+func hasDockerSocket(mounts []corev1.VolumeMount, volumes []corev1.Volume) bool {
+	for _, v := range volumes {
+		if v.HostPath != nil && v.HostPath.Path == "/var/run/docker.sock" {
+			return true
+		}
+	}
+	for _, m := range mounts {
+		if m.MountPath == "/var/run/docker.sock" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestConstructVolumeMounts_DockerSocketNotMountedUnlessAllowlisted(t *testing.T) {
+	adapter, _ := NewEKSAdapter(&mockConfig{values: map[string]string{}}, &mockLogger{})
+	run := state.Run{RunID: "run", Alias: "untrusted", RequiresDocker: true}
+
+	mounts, volumes := adapter.(*eksAdapter).constructVolumeMounts(context.Background(), nil, run, nil, false)
+	if hasDockerSocket(mounts, volumes) {
+		t.Fatal("expected no /var/run/docker.sock mount for a non-allowlisted alias")
+	}
+}
+
+func TestConstructVolumeMounts_DockerSocketMountedForAllowlistedAlias(t *testing.T) {
+	adapter := &eksAdapter{requiresDockerAllowedAliases: []string{"trusted"}}
+	run := state.Run{RunID: "run", Alias: "trusted", RequiresDocker: true}
+
+	mounts, volumes := adapter.constructVolumeMounts(context.Background(), nil, run, nil, false)
+	if !hasDockerSocket(mounts, volumes) {
+		t.Fatal("expected /var/run/docker.sock mount for an allowlisted alias")
 	}
 }
