@@ -221,11 +221,12 @@ The simplest way to deploy for very light usage is to avoid a reverse proxy and 
 2. Run this image wherever you deploy your services:
 
 	```
-	docker run -e DATABASE_URL=<your db url> -e FLOTILLA_MODE=prod -p 3000:3000 ...<other standard docker run args>
+	docker run -e DATABASE_URL=<your db url> -e FLOTILLA_MODE=prod -e HTTP_SERVER_API_KEYS=<comma separated API keys> -p 3000:3000 ...<other standard docker run args>
 	```
 
 	> Notes:
 	> -----
+	> * `HTTP_SERVER_API_KEYS` is required: without it every API request except `GET /api/v6/health` is rejected with 401. Inject it from your secrets manager.
 	> * Flotilla uses [viper](https://github.com/spf13/viper) for configuration so you can override any of the default configuration under `conf/` using run time environment variables passed to `docker run`
 	> * In most realistic deploys you'll likely want to configure a reverse proxy to sit in front of the flotilla container. See the docs [here](https://hub.docker.com/_/nginx/)
 
