@@ -4,7 +4,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/viper"
 	"strings"
-	"unicode"
 )
 
 //
@@ -83,14 +82,18 @@ func (c *conf) IsSet(key string) bool {
 	return c.v.IsSet(key)
 }
 
-// StringList returns the list configured under key. It accepts a YAML list or a
-// comma or space separated string (as set through an environment variable).
+// StringList returns the list configured under key. A YAML list is used as is;
+// a single comma separated string (as set through an environment variable) is split.
 func StringList(c Config, key string) []string {
+	values := c.GetStringSlice(key)
+	if len(values) == 1 {
+		values = strings.Split(values[0], ",")
+	}
 	var out []string
-	for _, v := range c.GetStringSlice(key) {
-		out = append(out, strings.FieldsFunc(v, func(r rune) bool {
-			return r == ',' || unicode.IsSpace(r)
-		})...)
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
 	}
 	return out
 }

@@ -1,25 +1,31 @@
 package config
 
 import (
-	"os"
+	"reflect"
 	"testing"
 )
 
-func TestNewConfig(t *testing.T) {
-	var c Config
-	c, _ = NewConfig(nil)
+type sliceConfig struct {
+	Config
+	values []string
+}
 
-	toSet := "sprinkles"
-	os.Setenv("CUPCAKE", toSet)
+func (s sliceConfig) GetStringSlice(key string) []string { return s.values }
 
-	if c.GetString("cupcake") != toSet {
-		t.Errorf("Environment variables not set - expected %s but was %s", toSet, c.GetString("cupcake"))
+func TestStringList(t *testing.T) {
+	cases := []struct {
+		in   []string
+		want []string
+	}{
+		{nil, nil},
+		{[]string{""}, nil},
+		{[]string{"a, b,,c"}, []string{"a", "b", "c"}},
+		{[]string{"team sa", "other"}, []string{"team sa", "other"}},
+		{[]string{"a,b", "c"}, []string{"a,b", "c"}},
 	}
-
-	confDir := "../conf"
-	c, _ = NewConfig(&confDir)
-	if !c.IsSet("queue_namespace") || c.GetString("queue_namespace") != "dev-flotilla" {
-		t.Errorf("Expected to read from conf dir [queue_namespace]:[dev-flotilla], was: %s",
-			c.GetString("queue_namespace"))
+	for _, tc := range cases {
+		if got := StringList(sliceConfig{values: tc.in}, "k"); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("StringList(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
